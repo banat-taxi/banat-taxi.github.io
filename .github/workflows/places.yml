@@ -1,0 +1,19 @@
+name: places
+on:
+  workflow_dispatch:
+  push:
+    paths: ['tools/places.mjs']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: cp places.js places.mjs && sed -i 's#../places.js#../places.mjs#' tools/places.mjs && node tools/places.mjs && rm places.mjs && git checkout tools
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add places.json && git commit -m "places index" && git push
