@@ -1,15 +1,15 @@
-/*v151*/import * as conf from './config.js?v=151';
+/*v152*/import * as conf from './config.js?v=152';
 const {firebaseConfig}=conf,WA=(conf.whatsapp||'').replace(/\D/g,'');
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updatePassword,deleteUser,reauthenticateWithCredential,EmailAuthProvider} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {getFirestore,doc,collection,getDoc,getDocs,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp,arrayUnion,increment} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 
-import {tcMake} from './tcard.js?v=151';
-import {gMake} from './gauth.js?v=151';
-import {bkMake} from './book.js?v=151';
-import {brMake} from './bar.js?v=151';
-import {nvMake} from './nav.js?v=151';
-import {puMake} from './push.js?v=151';
+import {tcMake} from './tcard.js?v=152';
+import {gMake} from './gauth.js?v=152';
+import {bkMake} from './book.js?v=152';
+import {brMake} from './bar.js?v=152';
+import {nvMake} from './nav.js?v=152';
+import {puMake} from './push.js?v=152';
 import * as FA from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 
 const $=i=>document.getElementById(i),L=window.L;
@@ -112,7 +112,7 @@ async function drvRoute(){const g=goal(),c=carAt();if(!g||!c){if(dr){dr=null;dra
  try{const a=new AbortController();setTimeout(()=>a.abort(),8000);const j=await(await fetch(`https://router.project-osrm.org/route/v1/driving/${c[1]},${c[0]};${g[1]},${g[0]}?overview=full&geometries=geojson${drv?'&steps=true':''}`,{signal:a.signal})).json(),q=j.routes[0];dr={key,t:Date.now(),km:q.distance/1000,min:Math.max(1,Math.round(q.duration/60)),line:q.geometry.coordinates.map(x=>[x[1],x[0]]),steps:q.legs?.[0]?.steps||[]}}
  catch(e){dr={key,t:Date.now(),km:hav(c,g)*1.3,est:true,line:[c,g]}}drBusy=false;judge();if(goal()){draw();drawMap(first||me.role==='d'&&!nav);if(nav)follow();NV.sync()}}
 /* السايق: وضع السياقة بكل الشاشة. إذا موبايله ما يدعمه، تبقى الخارطة الكبيرة العادية */
-let nvBad=false;const big0=()=>{$('map').classList.toggle('navmap',nav);setTimeout(()=>{map?.invalidateSize();nav?follow():drawMap(true)},60)},big=()=>{if(me?.role!=='d'||nvBad){NV.close();return big0()}if(!nav){NV.close();return big0()}NV.open().then(ok=>{if(!ok){nvBad=true;toast('خريطة السياقة ما اشتغلت، نفتح الخارطة العادية.');big0()}})},navGo=()=>{if(me?.role==='d'&&!adm()&&goal()&&!nav){nav=true;big()}},follow=()=>{if(nav&&!NV.on()&&pos&&map)map.setView(pos,Math.max(map.getZoom(),16))};
+let nvBad=false;const big0=()=>{$('map').classList.toggle('navmap',nav);mvSet(nav);setTimeout(()=>{map?.invalidateSize();nav?follow():drawMap(true)},60)},big=()=>{if(me?.role!=='d'||nvBad){NV.close();return big0()}if(!nav){NV.close();return big0()}NV.open().then(ok=>{if(!ok){nvBad=true;toast('خريطة السياقة ما اشتغلت، نفتح الخارطة العادية.');big0()}})},navGo=()=>{if(me?.role==='d'&&!adm()&&goal()&&!nav){nav=true;big()}},follow=()=>{if(nav&&!NV.on()&&pos&&map)map.setView(pos,Math.max(map.getZoom(),16))};
 /* تطبيق الملاحة: Waze أول، وإذا مو منزل Google Maps. أندرويد يحولها وحده، والآيفون نعرف من بقاء الصفحة ظاهرة */
 let noWaze=false;try{noWaze=localStorage.noWaze==='1'}catch(e){}const setNoWaze=v=>{noWaze=v;try{localStorage.noWaze=v?'1':'0'}catch(e){}draw()};
 const gdir=g=>`https://www.google.com/maps/dir/?api=1&destination=${g[0]},${g[1]}&travelmode=driving`,droid=/Android/i.test(navigator.userAgent);
@@ -166,8 +166,12 @@ const CAR='<span class="tcar"><svg viewBox="0 0 40 72" style="overflow:visible" 
 const icon=(k,wave)=>k==='d'?L.divIcon({className:'',html:CAR,iconSize:[36,64],iconAnchor:[18,32]}):L.divIcon({className:'',html:(wave?'<i class="wave"></i><i class="wave w2"></i>':'')+`<i class="spot sp${k}"></i>${k==='b'?'<span class="plab">الوصول</span>':''}`,iconSize:[26,26],iconAnchor:[13,13]});
 /* المناطق والأماكن اللي ضافتها الإدارة تطلع على الخارطة وحدها */
 const myAreas=()=>[...cfg.places.filter(p=>Array.isArray(p.at)).map(p=>({n:p.n,p:p.at,w:2})),...SPT().map(x=>({n:x.n,p:x.p,w:1}))];
+/* بالموبايل: إصبع واحد يحرك الصفحة، وإصبعين يحركون الخارطة. والزر يفتح تحريكها بإصبع واحد، ويقفل وحده بعد نص دقيقة */
+let mvOn=false,mvT=0,mvB=null;const mvTch=matchMedia('(pointer:coarse)').matches||'ontouchstart'in window;
+const mvSet=v=>{if(!map||!mvTch)return;mvOn=!!v;clearTimeout(mvT);map.dragging[mvOn?'enable':'disable']();if(mvB){mvB.setAttribute('aria-pressed',mvOn);mvB.lastElementChild.textContent=mvOn?'ثبّت':'حرّك'}if(mvOn&&!nav)mvT=setTimeout(()=>mvSet(false),3e4)};
+function mvInit(){if(!mvTch)return;mvB=document.createElement('button');mvB.className='mvb';mvB.type='button';mvB.setAttribute('aria-label','تحريك الخارطة بإصبع واحد');mvB.innerHTML='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9l3 3l-3 3M15 12h6M6 9l-3 3l3 3M3 12h6M9 18l3 3l3 -3M12 15v6M15 6l-3 -3l-3 3M12 3v6"/></svg><span></span>';mvB.onclick=()=>mvSet(!mvOn);map.getContainer().append(mvB);L.DomEvent.disableClickPropagation(mvB);map.on('dragend',()=>{if(mvOn)mvSet(true)});mvSet(false)}
 function initMap(){if(map)return;map=L.map('map',{zoomControl:false,attributionControl:false}).setView([32.0,44.34],12);const ras=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);import('./map.js?v='+VER).then(m=>{m.clearMap(map,ras);m.areaNames(map,myAreas)}).catch(()=>{});L.control.attribution({position:'topright',prefix:false}).addTo(map);
- map.on('click',e=>{if(me?.role!=='c'||T||$('map').hidden)return;const p=[e.latlng.lat,e.latlng.lng];if(!pick){pick=p;nameOf('from',p)}else{toM='s';qGot='';dest=p;near=false;nameOf('to',p)}draw();calcRoute()});ui=document.createElement('div');ui.id='ui';map.getContainer().append(ui);L.DomEvent.disableClickPropagation(ui);L.DomEvent.disableScrollPropagation(ui);for(const e of['touchstart','mousedown','wheel'])map.getContainer().addEventListener(e,()=>{camT=Date.now()},{passive:true})}
+ map.on('click',e=>{if(me?.role!=='c'||T||$('map').hidden)return;const p=[e.latlng.lat,e.latlng.lng];if(!pick){pick=p;nameOf('from',p)}else{toM='s';qGot='';dest=p;near=false;nameOf('to',p)}draw();calcRoute()});ui=document.createElement('div');ui.id='ui';map.getContainer().append(ui);L.DomEvent.disableClickPropagation(ui);L.DomEvent.disableScrollPropagation(ui);mvInit();for(const e of['touchstart','mousedown','wheel'])map.getContainer().addEventListener(e,()=>{camT=Date.now()},{passive:true})}
 /* الانطلاق من موقع الزبون دائماً. الوصول: من القائمة أو البحث أو لمس الخريطة. near = موقع الحي التقريبي */
 let ui,near=false,locAt=0,locBad=false,need={from:false,to:true},addr={from:'',to:''};
 function drawUi(){if(!ui)return;const c=me?.role==='c'&&!T;ui.innerHTML=(c?'<button class="gpsb" data-a="gps" aria-label="موقعي الحالي"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.600" fill="currentColor"/><path d="M12 1.500V5M12 19v3.500M1.500 12H5M19 12h3.500"/></svg></button>':'')+(route&&me?.role==='c'&&(!T||['search','rejected','none'].includes(T.status))?`<div class="dist">${route.min?`<b>${ar(route.min)} دقيقة</b>`:''}<span>${ar(route.km.toFixed(1)).replace('.','٫')} كم${near||route.est?' تقريباً':''}</span></div>`:'')}
@@ -1133,7 +1137,7 @@ function admin(){if(A.tc)return tcPage();const pl=d=>d.plate.replace(/[٠-٩]/g,
 function arv(){const on=me?.role==='c'&&!adm()&&T?.status==='here'&&noPin()&&!akOf(T);let n=$('arv');if(!on){n?.remove();return}if(n?.dataset.t===T.id)return;n?.remove();n=document.createElement('div');n.id='arv';n.dataset.t=T.id;n.innerHTML=`<div class="box"><h2>🚕 وصل التكسي</h2><div class="who">${face(T.drv.photo,T.drv.fem)}<div><h3>${esc(T.drv.name)}</h3><span>${esc(T.drv.car)}</span></div></div><div class="plate">${pl8(T.drv.plate)}</div><p>${me.g==='f'?'طابقي':'طابق'} رقم السيارة والصورة قبل الصعود.</p><button class="main" data-a="ak">✅ استلمت، ${me.g==='f'?'جاية':'جاي'}</button></div>`;document.body.append(n)}
 const nbBox=()=>{const s=T.sr?.toMillis?.();if(!noPin()||T.status!=='ride'||!s||Date.now()-s>175e3)return'';clearTimeout(nbBox.t);nbBox.t=setTimeout(draw,Math.max(1000,176e3-(Date.now()-s)));return`<div class="box hi"><h3>بدت رحلتك</h3><p>${me.g==='f'?'إنتي':'إنت'} بالسيارة؟ إذا لا، ${me.g==='f'?'اضغطي':'اضغط'} حتى نوقف الرحلة.</p><button class="cancel" data-a="nb">أنا مو بالسيارة</button></div>`};
 function draw(){NV.hud();arv();if(wsp||pg==='pw'&&!sup&&$('pw0')?.value||PF&&adm()&&$('prf')&&!draw.f)return;draw.f=false;document.documentElement.dataset.r=adm()?'a':me?.role||'c';{const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=getComputedStyle(document.documentElement).getPropertyValue('--d').trim()||'#760D37'}const a=document.activeElement;if(a&&['stext','ttext'].includes(a.id)){const l=$('mlist');if(l){l.innerHTML=mlist();l.scrollTop=1e6;draw.w=true;return}}if(a?.matches?.('#puf input,#puf textarea')){draw.w=true;return}if(a?.matches?.('#v input')&&(view==='admin'||a.id.startsWith('tz')||/^br[ncspd]/.test(a.id)||['gwp','gn1','gn2'].includes(a.id)||['note','crn','cdn','gn','pq','cn','ca','cm','fam','tp','tv','wgp','pinv'].includes(a.id)||a.closest('#mycar')||a.closest('#delf')||'px'in a.dataset||'mypay'in a.dataset||'myaddr'in a.dataset||['wal','itext'].includes(a.id))){draw.w=true;return}
- navBar();banner();$('adb').hidden=!((isFull||isH)&&!adm());$('adb').textContent=isH?'رجوع لشاشة المساعد':'رجوع للوحة الإدارة';$('hero').hidden=!!me;$('bar').hidden=!me||!sup&&!hi&&(['acc','rew'].includes(pg)||adm()&&!A.sec&&!A.tc);$('map').hidden=!me||adm()||!!sup||hi||!!pg;$('accb').hidden=!me||adm()||!$('nav').hidden;$('outb').hidden=true;$('supb').hidden=!me||isAdmin;$('supb').classList.toggle('new',!!SD&&!SD.seen);
+ navBar();banner();$('adb').hidden=!((isFull||isH)&&!adm());$('adb').textContent=isH?'رجوع لشاشة المساعد':'رجوع للوحة الإدارة';$('hero').hidden=!!me;$('bar').hidden=!me||!sup&&!hi&&(['acc','rew'].includes(pg)||adm()&&!A.sec&&!A.tc);$('map').hidden=!me||adm()||!!sup||hi||!!pg;{const q=!T&&!nav;if($('map').classList.contains('idle')!==q){$('map').classList.toggle('idle',q);setTimeout(()=>map?.invalidateSize(),40)}}$('accb').hidden=!me||adm()||!$('nav').hidden;$('outb').hidden=true;$('supb').hidden=!me||isAdmin;$('supb').classList.toggle('new',!!SD&&!SD.seen);
  $('v').innerHTML=!U?(pg==='about'?about():pg==='fpw'?GA.fpg():login()):view==='broken'?'<h2>ما عندك حساب بهذا الرقم</h2><p>الحساب انحذف أو ما اكتمل. تكدر تسجل من جديد بنفس الرقم ونفس كلمة المرور.</p><button class="main" data-a="again2">تسجيل من جديد</button>':hi?greet():pg&&!sup?({about,sos,idea,wheel:wheelPage,treat,log:logPage,past:pastPage,ad:adPage,...PGS}[pg]||account)():(isAdmin&&!sup&&!adm()?tabs():'')+(sup?support():adm()?admin():(T?'':nbox())+(me.role==='c'?cust():driver())+(sup?'':`<p class="m">رمز الحساب: <bdi>${esc(U.uid)}</bdi></p>`));const l=$('mlist');if(l)l.scrollTop=1e6;if(map&&me?.role==='c')drawMap()}
 document.addEventListener('click',e=>{const z=$('zoom');if(!z.hidden){z.hidden=true;z.innerHTML=''}else if(e.target.matches?.('[data-zoom]')){z.innerHTML='';const i=new Image();i.src=e.target.src;z.append(i);z.hidden=false}});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(draw.w){draw.w=false;draw()}},400));
@@ -1210,7 +1214,7 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;try{if
  else if('pay'in d){const v=t.value.trim();if(isCard(v))return toast(CARDMSG);await saveCfg({payTo:v});toast('انحفظ.')}}catch(err){fail(err)}});
 
 /* تحديث تلقائي: يقارن رقم النسخة بالمنشور، ولا يقاطع رحلة أو كتابة */
-const VER=151;
+const VER=152;
 async function checkUpdate(){try{if(T||document.activeElement?.matches?.('input'))return;const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=parseInt(await r.text(),10);if(!(v>VER))return;if(online||sup||pg){const n=$('upb');n.hidden=false;n.onclick=()=>location.replace('./?v='+v);return}
  const k='upd'+v,n=+(sessionStorage.getItem(k)||0);if(n>=3)return;sessionStorage.setItem(k,n+1);location.replace('./?v='+v+'.'+n)}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});setInterval(checkUpdate,3e5);setTimeout(checkUpdate,1500);
