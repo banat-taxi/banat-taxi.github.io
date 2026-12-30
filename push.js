@@ -1,4 +1,4 @@
-/*v170*//* الإشعارات والتطبيق مسدود: تسجيل الموبايل، وتبليغ الخدمة بالحدث، وصفحة إرسال الإدارة */
+/*v171*//* الإشعارات والتطبيق مسدود: تسجيل الموبايل، وتبليغ الخدمة بالحدث، وصفحة إرسال الإدارة */
 export function puMake(q){const{esc,ar,toast,mrow,pgH,redraw,g}=q,API='api/push',S=v=>String(v??'');
 const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1,app=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,can=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
 let TS='',K='',st='',L=[],reg=null,C=null,busy=0,done=new Set();try{done=new Set(JSON.parse(localStorage.puD||'[]'))}catch(e){}
@@ -41,4 +41,4 @@ async function code(){const k='ic'+g.U().uid;try{const c=localStorage[k];if(/^[a
 const who=async c=>{const r=await fetch(API+'?c='+encodeURIComponent(c),{cache:'no-store'});if(!r.ok||!/json/.test(r.headers.get('content-type')||''))throw{code:'network'};return(await r.json()).u||''};
 /* الشجرة: أسجل نفسي تحت اللي دعاني، وأقرا اللي سجلوا هسه */
 const kid=async()=>(await post({a:'kid'}))?.ok===1,tree=async()=>(await post({a:'tree'}))?.l||[];
-return{code,who,kid,tree,open:q.open,on:()=>st==='on',start,ev,trip,drop,line,card,page,sec,load,ready:()=>!!K,list:()=>L,avail:async l=>{try{return(await post({a:'can',l}))?.l||[]}catch(e){return[]}}}}
+return{code,who,kid,tree,open:q.open,on:()=>st==='on',start,ev,trip,drop,bye:()=>post({a:'bye'}),line,card,page,sec,load,ready:()=>!!K,list:()=>L,avail:async l=>{try{return(await post({a:'can',l}))?.l||[]}catch(e){return[]}}}}

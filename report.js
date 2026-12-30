@@ -1,4 +1,4 @@
-/*v170*//* جدول ← صفحات A4 بالعرض ← PDF. الرسم على canvas حتى يطلع العربي صحيح بدون مكتبات */
+/*v171*//* جدول ← صفحات A4 بالعرض ← PDF. الرسم على canvas حتى يطلع العربي صحيح بدون مكتبات */
 const W=1754,H=1240,M=56,LAT=/[A-Za-z][^\s]*\d|\d[^\s]*[A-Za-z]/,FC='Cairo, "IBM Plex Sans Arabic", Tahoma, sans-serif',FONT='TKD, '+FC;
 const load=src=>new Promise(ok=>{if(!src)return ok(null);const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src});
 export async function tablePdf({title,sub,cols,rows,foot,max}){
