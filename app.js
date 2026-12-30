@@ -1,21 +1,27 @@
-/*v169*/import * as conf from './config.js?v=169';
+/*v170*/import * as conf from './config.js?v=170';
 const {firebaseConfig}=conf,WA=(conf.whatsapp||'').replace(/\D/g,'');
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,signOut,updatePassword,deleteUser,reauthenticateWithCredential,EmailAuthProvider} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {getFirestore,doc,collection,getDoc,getDocs,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp,arrayUnion,increment} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 
-import {tcMake} from './tcard.js?v=169';
-import {gMake} from './gauth.js?v=169';
-import {bkMake} from './book.js?v=169';
-import {brMake} from './bar.js?v=169';
-import {nvMake} from './nav.js?v=169';
-import {puMake} from './push.js?v=169';
+import {tcMake} from './tcard.js?v=170';
+import {gMake} from './gauth.js?v=170';
+import {bkMake} from './book.js?v=170';
+import {brMake} from './bar.js?v=170';
+import {nvMake} from './nav.js?v=170';
+import {puMake} from './push.js?v=170';
 import * as FA from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 
 const $=i=>document.getElementById(i),L=window.L;
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const ar=n=>String(n).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
 const lat=v=>esc(v).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)),ph=p=>`<bdi dir="ltr" class="ph">${lat(p||'').replace(/^(\d{4})(\d{3})(\d{4})$/,'$1 $2 $3')}</bdi>`,pl8=p=>`<bdi class="ph">${lat(p||'')}</bdi>`;
+/* نوافذ المتصفح بخط الموبايل، فأرقامها تتحول بالنص. الكلمة اللي بيها حروف إنگليزية تبقى */
+const arN=t=>String(t??'').replace(/[^\s«»()]*\d[^\s«»()]*/g,w=>/[A-Za-z]/.test(w)?w:ar(w.replace(/(\d),(?=\d{3})/g,'$1٬')).replace(/^(.*[٠-٩]-[٠-٩].*)$/,'\u202d$1\u202c'));for(const k of['confirm','alert']){const o=window[k].bind(window);window[k]=t=>o(arN(t))}
+/* خانة العدد تقبل ١٢٣ مثل 123 */
+document.addEventListener('beforeinput',e=>{if(e.target.type==='number'&&/[٠-٩]/.test(e.data||'')){e.preventDefault();document.execCommand('insertText',false,lat0(e.data))}});
+/* الرقم اللي بيه حروف إنگليزية (تسلسل كارت، حساب، إيميل) يبقى مثل ما ينكتب */
+new MutationObserver(()=>{for(const b of document.querySelectorAll('bdi:not(.lt)'))if(/[A-Za-z].*\d|\d.*[A-Za-z]/.test(b.textContent))b.classList.add('lt')}).observe(document.body,{childList:true,subtree:true});
 const iq=n=>ar(Math.round(n||0).toLocaleString('en-US').replace(/,/g,'٬'))+' د.ع';
 const pts=n=>ar(Math.round(n||0).toLocaleString('en-US').replace(/,/g,'٬'))+' تك';
 const toast=t=>{$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').hidden=true,5000)};
@@ -548,7 +554,7 @@ function dispatch(){clearTimeout(offerTimer);if(!T)return;if(T.status==='rejecte
 const seen=new Set(),turnOf=t=>{const h=S(t?.h).trim().replace(/^turns?:/i,'').replace(/\?.*$/,'').replace(/^\/+/,'');return h&&t.u&&t.p?[{urls:[`turn:${h.includes(':')?h:h+':3478'}`,`turn:${h.includes(':')?h:h+':3478'}?transport=tcp`],username:t.u,credential:t.p}]:[]},ice=()=>[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']},...turnOf(cfg.turn),...(conf.turn||[])];
 /* فحص خادم المكالمات: لازم يرجع مرشح من نوع relay */
 const turnTest=t=>new Promise(ok=>{let p;const end=v=>{clearTimeout(k);try{p?.close()}catch(e){}ok(v)},k=setTimeout(()=>end(false),12000);try{p=new RTCPeerConnection({iceServers:turnOf(t),iceTransportPolicy:'relay'});p.createDataChannel('x');p.onicecandidate=e=>{if(e.candidate&&/ typ relay /.test(e.candidate.candidate+' '))end(true)};p.createOffer().then(o=>p.setLocalDescription(o)).catch(()=>end(false))}catch(e){end(false)}});
-const turnSec=()=>{const t=cfg.turn||{};return`<div class="box ${t.ok?'':'need'}"><h3>خادم المكالمات</h3><p>${t.ok?'<b class="okk">✓ شغال.</b> المكالمات تنربط حتى إذا الاثنين على نت الموبايل.':'بدونه المكالمة ترن، بس أكثر الأحيان ما ينربط الصوت إذا الزبون والسائق على نت الموبايل.'}</p><form id="tnf"><label>العنوان (Server أو URL)<input id="tnh" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" required placeholder="relay1.expressturn.com:3478" value="${esc(t.h||'')}"></label><label>الاسم (Username)<input id="tnu" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" required value="${esc(t.u||'')}"></label><label>الرمز (Password أو Credential)<input id="tnp" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" required value="${esc(t.p||'')}"></label><button class="main">حفظ وفحص</button></form></div>`};
+const turnSec=()=>{const t=cfg.turn||{};return`<div class="box ${t.ok?'':'need'}"><h3>خادم المكالمات</h3><p>${t.ok?'<b class="okk">✓ شغال.</b> المكالمات تنربط حتى إذا الاثنين على نت الموبايل.':'بدونه المكالمة ترن، بس أكثر الأحيان ما ينربط الصوت إذا الزبون والسائق على نت الموبايل.'}</p><form id="tnf"><label>العنوان (Server أو URL)<input id="tnh" class="lt" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" required placeholder="relay1.expressturn.com:3478" value="${esc(t.h||'')}"></label><label>الاسم (Username)<input id="tnu" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" required value="${esc(t.u||'')}"></label><label>الرمز (Password أو Credential)<input id="tnp" dir="ltr" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" required value="${esc(t.p||'')}"></label><button class="main">حفظ وفحص</button></form></div>`};
 async function turnSave(){const t={h:$('tnh').value.trim(),u:$('tnu').value.trim(),p:$('tnp').value.trim()};if(!turnOf(t).length)return toast('اكتب الثلاث خانات.');document.activeElement?.blur();draw.w=false;toast('نفحص الخادم…');const ok=await turnTest(t);await saveCfg({turn:{...t,ok}});draw();toast(ok?'شغال! جربوا المكالمة هسه.':'ما اشتغل. تأكد من الثلاث خانات وانسخهم مثل ما هم.')}
 const mic=on=>{try{if(navigator.audioSession)navigator.audioSession.type=on?'play-and-record':'playback'}catch(e){}};
 const signal=m=>{const id=T?.id;if(!id)return Promise.reject(Error('no trip'));return runTransaction(db,async x=>{const q=doc(db,'trips',id),v=(await x.get(q)).data();if(!['acc','here'].includes(v.status))throw{code:'gone'};if(v.msgs.length>=60)throw{code:'gone'};x.update(q,{msgs:[...v.msgs,{w:me.role,k:Date.now(),t:'',...m}]})})};
@@ -1339,7 +1345,7 @@ document.addEventListener('change',async e=>{const t=e.target,d=t.dataset;try{if
  else if('pay'in d){const v=t.value.trim();if(isCard(v))return toast(CARDMSG);await saveCfg({payTo:v});toast('انحفظ.')}}catch(err){fail(err)}});
 
 /* تحديث تلقائي: يقارن رقم النسخة بالمنشور، ولا يقاطع رحلة أو كتابة */
-const VER=169;
+const VER=170;
 async function checkUpdate(){try{if(T||document.activeElement?.matches?.('input'))return;const r=await fetch('version.txt?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const v=parseInt(await r.text(),10);if(!(v>VER))return;if(online||sup||pg){const n=$('upb');n.hidden=false;n.onclick=()=>location.replace('./?v='+v);return}
  const k='upd'+v,n=+(sessionStorage.getItem(k)||0);if(n>=3)return;sessionStorage.setItem(k,n+1);location.replace('./?v='+v+'.'+n)}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});setInterval(checkUpdate,3e5);setTimeout(checkUpdate,1500);
