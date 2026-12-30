@@ -1,4 +1,4 @@
-/*v173*//* كارت مشوار: كارت قوي يحمل رصيد وينشحن أكثر من مرة. السائق يقره، والزبون يوافق من موبايله أو يكتب رقمه السري */
+/*v174*//* كارت مشوار: كارت قوي يحمل رصيد وينشحن أكثر من مرة. السائق يقره، والزبون يوافق من موبايله أو يكتب رقمه السري */
 export function tcMake(q){
 const{F,g,esc,ar,iq,lat0,norm,ph,tl,toast,halt,stopB,pgH,ptab,redraw,goto,saveCfg,alarm,rows,S,N,when,dead,sup,pend,reply,pays,sig,spt}=q,$=i=>document.getElementById(i);
 const{doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,onSnapshot,query,where,runTransaction,serverTimestamp,increment}=F;
