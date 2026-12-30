@@ -1,4 +1,4 @@
-/*v172*//* الحجز المسبق: الزبون يحدد المكان والوقت والسائق، والسائق يقبل ويأكد ويبدي الرحلة */
+/*v173*//* الحجز المسبق: الزبون يحدد المكان والوقت والسائق، والسائق يقبل ويأكد ويبدي الرحلة */
 export function bkMake(q){
 const{F,g,esc,ar,iq,ph,toast,redraw,face,carThq,carBig,ic,alarm,rows,S,N,pt,hm,dlong,norm,halt}=q,$=i=>document.getElementById(i);
 const{doc,collection,getDoc,getDocs,setDoc,updateDoc,deleteDoc,onSnapshot,query,where,runTransaction,serverTimestamp,Timestamp}=F;
