@@ -35,7 +35,11 @@ service cloud.firestore {
     }
     function fpt(f, t, p, km) { return fpl(f - p.k.get(t.kind, 0), t, p, km, p.g.get(t.from.n, ''), p.g.get(t.to.n, '')); }
     function fpc(t, c) { return (!('fp' in c) && t.fare >= c.rate.get('near', 3000) - 1000) || ('fp' in c && t.label is string && t.label.size() <= 200 && t.kind in ['s', 'e', 'v', 'l']
-      && fpt(t.label.matches('ذهاب وإياب(.|\\n)*') ? (t.fare + 125) * 50.0 / (100 - c.rate.get('rtD', 0)) : t.fare, t, c.fp, c.rate.km)); }
+      && fpg(t.label.matches('ذهاب وإياب(.|\\n)*') ? (t.fare + 125) * 50.0 / (100 - c.rate.get('rtD', 0)) : t.fare, t, c.fp, c.rate.km)); }
+    // بالكيلومتر: o الفتحة، p سعر الكيلومتر، r التقريب. w الأماكن اللي ما إلها سعر ثابت. الطريق دائماً أطول من الخط المستقيم
+    function fpg(f, t, p, km) { return (!('w' in p) || (t.from.n + '|' + t.to.n) in p.x || !((p.g.get(t.from.n, '') + '|' + p.g.get(t.to.n, '')) in p.w) || fpo(f, t, p, p.u))
+      && fpt(f, t, p, km); }
+    function fpo(f, t, p, u) { return f - p.k.get(t.kind, 0) + u.r * 0.5 + 1 >= u.o + fpw(t.from.at, t.to.at, u.p) * 0.99; }
     // تغيير الوجهة ما يرفع الأجرة أكثر من سعر المكان الجديد
     function fpu(f, t, p, km, k) {
       let v = p.x.get(t.from.n + '|' + t.to.n, p.m.get(k, 0));
@@ -68,12 +72,23 @@ service cloud.firestore {
     function usr(u) { return /databases/$(database)/documents/users/$(u); }
     function drvd(u) { return /databases/$(database)/documents/drivers/$(u); }
 
+    // الصورة الشخصية: يشوفها صاحبها والإدارة بس
+    match /pp/{id} {
+      allow get: if signed() && (uid() == id || admin());
+      allow list: if admin();
+      allow create, update: if signed() && uid() == id && now().keys().hasOnly(['p', 'at']) && now().at == request.time
+        && now().p is string && now().p.size() <= 60000 && now().p.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+');
+      allow delete: if signed() && (uid() == id || admin());
+    }
+
     match /upin/{id} {
       function newIn() { return request.auth.token.auth_time > request.time.toMillis() / 1000 - 600; }
       function rid() { return get(/databases/$(database)/documents/trips/$(request.resource.data.tr)).data; }
       // صاحبه يعرف بس إذا عنده رقم لو لا، والرقم نفسه ما ينقرا
       allow get: if signed() && uid() == id && (resource == null || resource.data.c == '');
       allow delete: if admin() || bye(id);
+      allow update: if signed() && ch().hasOnly(['n', 'g']) && now().n == 0 && now().g == ''
+        && resource.data.by == uid() && resource.data.g == resource.data.c;
       // الإدارة تصفره للناسي: يبقى مقفول، وصاحبه يختار جديد خلال يوم
       allow create, update: if admin() && now().keys().hasOnly(['c', 'n', 'g', 'by', 'at', 'tr']) && now().c == '' && now().n == 9
         && now().g == 'x' && now().by == '' && now().tr == '' && now().at == request.time;
@@ -87,8 +102,6 @@ service cloud.firestore {
       allow update: if signed() && ch().hasOnly(['n', 'g', 'by', 'at', 'tr']) && now().n == resource.data.n + 1 && now().n <= 5
         && now().g is string && now().g.matches('[0-9]{4}') && now().by == uid() && now().at == request.time && open()
         && (uid() == id || (rid().offer == uid() && rid().cust == id && rid().status == 'done' && rid().paid in ['no', 'claimed', 'cash']));
-      allow update: if signed() && ch().hasOnly(['n', 'g']) && now().n == 0 && now().g == ''
-        && resource.data.by == uid() && resource.data.g == resource.data.c;
     }
 
     match /mvd/{id} {
@@ -115,6 +128,18 @@ service cloud.firestore {
           || (now().k == 'cd' && getAfter(usr(uid())).data.get('mx', '') == id && getAfter(drvd(now().to)).data.get('tp', '') == id)
           || (now().k == 'dd' && getAfter(drvd(uid())).data.get('mx', '') == id && getAfter(drvd(now().to)).data.get('tp', '') == id)
           || (now().k == 'dc' && getAfter(drvd(uid())).data.get('mx', '') == id && getAfter(usr(now().to)).data.get('rx', '') == id));
+      // ct من كارت مشوار دائم: المستلم يمسح الكارت، وصاحب الكارت يكتب رقمه السري على موبايل المستلم
+      // n التحويل، c الكارت، p رقمه السري، u حساب المستلم
+      function byCt(n, c, p, u) { return n.keys().hasOnly(['fr', 'to', 'frn', 'ton', 'v', 'k', 'at', 'card']) && n.to == uid() && n.fr == c.u && n.fr != uid()
+        && n.v is int && n.v >= 250 && n.v <= 50000 && n.at == request.time && c.st == 'on' && c.get('np', false) != true && n.frn == c.get('dn', '')
+        && u.get('off', false) != true && n.ton == (u.role == 'd' ? me().name : u.name.split(' ')[0])
+        && p.g == p.c && p.by == uid() && p.at > request.time - duration.value(3, 'm') && getAfter(tcp(n.card)).data.g == ''
+        && getAfter(/databases/$(database)/documents/tcs/$(request.resource.data.card + '_' + string(day()))).data.lx == id
+        && (n.fr == '' ? getAfter(tcm(n.card)).data.lx == id
+          : (c.get('d', false) == true ? getAfter(drvd(n.fr)).data.get('mx', '') == id : getAfter(usr(n.fr)).data.get('mx', '') == id))
+        && (u.role == 'd' ? getAfter(drvd(uid())).data.get('tp', '') == id : getAfter(usr(uid())).data.get('rx', '') == id); }
+      allow create: if now().k == 'ct' && signed() && open() && id.matches('m_.+') && mvOn('ct')
+        && byCt(now(), get(tcd(now().card)).data, get(tcp(now().card)).data, get(usr(uid())).data);
       allow update, delete: if admin();
     }
 
@@ -141,49 +166,41 @@ service cloud.firestore {
     match /tcm/{id} {
       allow get: if signed() && (get(tcd(id)).data.u == uid() || admin() || get(agent()).data.on == true);
       allow list, create, delete: if admin();
-      allow update: if signed() && now().bal is int && now().bal >= 0 && now().lx is string && ch().hasOnly(['bal', 'lx'])
-        && open() && get(tcd(id)).data.st == 'on'
-        && ((now().bal < resource.data.bal && exists(tcx(now().lx)) && get(tcx(now().lx)).data.card == id && get(tcx(now().lx)).data.st == 'new'
-            && now().bal == resource.data.bal - get(tcx(now().lx)).data.v
-            && ((getAfter(tcx(now().lx)).data.st == 'ok' && get(tcd(id)).data.u == uid())
-              || (getAfter(tcx(now().lx)).data.st == 'paid' && get(tcx(now().lx)).data.drv == uid()
-                && get(tcp(id)).data.g == get(tcp(id)).data.c && get(tcp(id)).data.by == uid()
-                && get(tcp(id)).data.at > request.time - duration.value(3, 'm') && getAfter(tcp(id)).data.g == ''
-                && getAfter(/databases/$(database)/documents/tcs/$(id + '_' + string(day()))).data.lx == now().lx
-                && get(tcd(id)).data.get('np', false) != true
-                && (get(tcd(id)).data.u != '' || getAfter(/databases/$(database)/documents/tcr/$(id + '_' + request.auth.uid)).data.lx == now().lx))))
-          || (now().bal < resource.data.bal && !exists(tcx(now().lx)) && existsAfter(tcx(now().lx)) && getAfter(tcx(now().lx)).data.card == id
-            && getAfter(tcx(now().lx)).data.st == 'ok' && getAfter(tcx(now().lx)).data.u == uid()
-            && getAfter(tcx(now().lx)).data.v == resource.data.bal - now().bal)
-          || (now().bal < resource.data.bal && !exists(tcx(now().lx)) && existsAfter(tcx(now().lx)) && getAfter(tcx(now().lx)).data.card == id
-            && getAfter(tcx(now().lx)).data.m == 'c' && getAfter(tcx(now().lx)).data.u == '' && getAfter(tcx(now().lx)).data.drv == uid()
-            && now().bal == resource.data.bal - getAfter(tcx(now().lx)).data.v)
-          || (now().bal > resource.data.bal && now().bal <= rt('cbM', 50000)
-            && !exists(tcc(now().lx)) && getAfter(tcc(now().lx)).data.card == id && getAfter(tcc(now().lx)).data.by == uid()
-            && getAfter(tcc(now().lx)).data.v == now().bal - resource.data.bal));
+      allow update: if signed() && ch().hasOnly(['bal', 'lx']) && now().bal is int && now().bal >= 0 && now().lx is string && open()
+        && tcmU(now().bal, resource.data.bal, now().lx, get(tcd(id)).data);
+      // b الجديد، o القديم، x رقم العملية، c الكارت
+      function tcmU(b, o, x, c) { return b > o ? (c.st == 'on' && b <= rt('cbM', 50000) && !exists(tcc(x)) && agIn(getAfter(tcc(x)).data, b - o))
+        : (b < o && (exists(tcx(x)) ? (c.st == 'on' && payO(o - b, x, c, get(tcx(x)).data, getAfter(tcx(x)).data))
+          : (existsAfter(tcx(x)) ? (c.st == 'on' && payN(o - b, getAfter(tcx(x)).data))
+            : (existsAfter(mvp(x)) ? (!exists(mvp(x)) && mvOut(o - b, getAfter(mvp(x)).data))
+              // صاحب البطاقة ينقل رصيدها لحسابه
+              : (b == 0 && c.u == uid() && !exists(tcc(x)) && lkOut(o, getAfter(tcc(x)).data)))))); }
+      function agIn(m, v) { return m.card == id && m.by == uid() && m.v == v; }
+      function lkOut(v, m) { return m.k == 'lk' && m.card == id && m.by == uid() && m.v == 0 - v; }
+      // كارت بعده بدون صاحب: رصيده بيه، ويتحول للي مسحه
+      function mvOut(v, m) { return m.k == 'ct' && m.fr == '' && m.to == uid() && m.card == id && m.v == v; }
+      function payN(v, a) { return a.card == id && a.v == v && ((a.st == 'ok' && a.u == uid()) || (a.m == 'c' && a.u == '' && a.drv == uid())); }
+      function payO(v, x, c, q, a) { return q.card == id && q.st == 'new' && q.v == v
+        && ((a.st == 'ok' && c.u == uid())
+          || (a.st == 'paid' && q.drv == uid() && pinNow(get(tcp(id)).data) && getAfter(tcp(id)).data.g == ''
+            && getAfter(/databases/$(database)/documents/tcs/$(id + '_' + string(day()))).data.lx == x
+            && c.get('np', false) != true
+            && (c.u != '' || getAfter(/databases/$(database)/documents/tcr/$(id + '_' + request.auth.uid)).data.lx == x))); }
+      function pinNow(p) { return p.g == p.c && p.by == uid() && p.at > request.time - duration.value(3, 'm'); }
       allow update: if admin();
-      // صاحب البطاقة ينقل رصيدها لحسابه
-      allow update: if signed() && ch().hasOnly(['bal', 'lx']) && now().bal == 0 && now().lx is string && open()
-        && get(tcd(id)).data.u == uid() && !exists(tcc(now().lx)) && getAfter(tcc(now().lx)).data.k == 'lk'
-        && getAfter(tcc(now().lx)).data.card == id && getAfter(tcc(now().lx)).data.by == uid()
-        && getAfter(tcc(now().lx)).data.v == 0 - resource.data.bal;
     }
 
     match /tcs/{id} {
       allow read, delete: if admin();
-      allow create, update: if signed() && now().keys().hasOnly(['s', 'lx']) && now().s is int && now().lx is string
-        && exists(tcx(now().lx))
-        && get(tcx(now().lx)).data.st == 'new' && get(tcx(now().lx)).data.drv == uid() && getAfter(tcx(now().lx)).data.st == 'paid'
-        && id == get(tcx(now().lx)).data.card + '_' + string(day())
-        && now().s <= get(tcd(get(tcx(now().lx)).data.card)).data.get('lim', rt('tcD', 10000))
-        && ((resource == null && now().s == get(tcx(now().lx)).data.v)
-          || (resource != null && now().s == resource.data.s + get(tcx(now().lx)).data.v));
-      // حد اليوم للكارت، من رصيد صاحبه
-      allow create, update: if signed() && now().keys().hasOnly(['s', 'lx']) && now().s is int && now().lx is string
-        && !exists(tcx(now().lx)) && getAfter(tcx(now().lx)).data.m == 'c' && getAfter(tcx(now().lx)).data.drv == uid()
-        && id == getAfter(tcx(now().lx)).data.card + '_' + string(day()) && now().s <= get(tcd(getAfter(tcx(now().lx)).data.card)).data.get('lim', rt('tcD', 10000))
-        && ((resource == null && now().s == getAfter(tcx(now().lx)).data.v)
-          || (resource != null && now().s == resource.data.s + getAfter(tcx(now().lx)).data.v));
+      // رحلة انكتبت قبل، أو دفع من رصيد صاحب الكارت، أو تحويل من الكارت: كلهن بنفس حد اليوم
+      allow create, update: if signed() && now().keys().hasOnly(['s', 'lx']) && now().s is int && now().lx is string && tcsU(now().lx);
+      function tcsU(x) { return exists(tcx(x)) ? (getAfter(tcx(x)).data.st == 'paid' && tcsO(get(tcx(x)).data))
+        : (existsAfter(tcx(x)) ? tcsN(getAfter(tcx(x)).data) : (!exists(mvp(x)) && tcsM(getAfter(mvp(x)).data))); }
+      function tcsO(q) { return q.st == 'new' && q.drv == uid() && tcsV(q.card, q.v); }
+      function tcsN(q) { return q.m == 'c' && q.drv == uid() && tcsV(q.card, q.v); }
+      function tcsM(q) { return q.k == 'ct' && q.to == uid() && tcsV(q.card, q.v); }
+      function tcsV(c, v) { return id == c + '_' + string(day()) && now().s == (resource == null ? 0 : resource.data.s) + v
+        && now().s <= get(tcd(c)).data.get('lim', rt('tcD', 10000)); }
     }
 
     // نفس السائق ما يسحب بالرقم السري من نفس البطاقة إلا مرة كل ١٢ ساعة
@@ -199,11 +216,18 @@ service cloud.firestore {
     match /tcp/{id} {
       allow get: if signed() && (get(tcd(id)).data.u == uid() || admin());
       allow list, create, delete: if admin();
+      allow update: if signed() && ch().hasOnly(['n', 'g']) && now().n == 0 && now().g == ''
+        && resource.data.by == uid() && resource.data.g == resource.data.c;
       allow update: if admin() || (signed() && ch().hasOnly(['c', 'n', 'g']) && now().c is string && now().c.matches('[0-9]{4}')
         && now().n == 0 && now().g == '' && get(tcd(id)).data.u == uid());
       allow update: if signed() && ch().hasOnly(['n', 'g', 'by', 'at']) && now().n == resource.data.n + 1 && now().n <= 5
         && now().g is string && now().g.matches('[0-9]{4}') && now().by == uid() && now().at == request.time
         && me().ok == 1 && open() && get(tcd(id)).data.st == 'on' && get(tcd(id)).data.get('np', false) != true;
+      // زبون يستلم من كارت باسم غيره: لازم يمسحه أول، والمسح محسوب وإله حد باليوم
+      allow update: if signed() && open() && ch().hasOnly(['n', 'g', 'by', 'at']) && now().n == resource.data.n + 1 && now().n <= 5
+        && now().g is string && now().g.matches('[0-9]{4}') && now().by == uid() && now().at == request.time && mvOn('ct') && lk(id)
+        && get(usr(uid())).data.role == 'c' && get(usr(uid())).data.get('off', false) != true
+        && get(tcd(id)).data.st == 'on' && get(tcd(id)).data.get('np', false) != true && !(get(tcd(id)).data.u in ['', uid()]);
       // كارت مشحون بعده بدون صاحب: اللي يثبته لازم يعرف رقمه السري
       allow update: if signed() && open() && ch().hasOnly(['n', 'g', 'by', 'at']) && now().n == resource.data.n + 1 && now().n <= 5
         && now().g is string && now().g.matches('[0-9]{4}') && now().by == uid() && now().at == request.time
@@ -215,8 +239,6 @@ service cloud.firestore {
       allow update: if signed() && ch().hasOnly(['c', 'n', 'g', 'by', 'at']) && now().c is string && now().c.matches('[0-9]{4}')
         && now().n == 0 && now().g == '' && now().by == uid() && now().at == request.time
         && get(tcd(id)).data.st == 'on' && get(tcd(id)).data.u == '' && getAfter(tcd(id)).data.u == uid();
-      allow update: if signed() && ch().hasOnly(['n', 'g']) && now().n == 0 && now().g == ''
-        && resource.data.by == uid() && resource.data.g == resource.data.c;
     }
 
     match /tcx/{id} {
@@ -241,9 +263,9 @@ service cloud.firestore {
         && now().drv == get(trip()).data.offer && now().dn == get(trip()).data.drv.name
         && now().v is int && now().v == get(trip()).data.fare - get(trip()).data.get('disc', 0) && now().v > 0
         && getAfter(tcm(now().card)).data.lx == id && getAfter(tcm(now().card)).data.bal == get(tcm(now().card)).data.bal - now().v;
-      // أجرة الرحلة من رصيد الحساب: يدفعها الزبون من موبايله، أو يكتب رقمه السري على موبايل سائق رحلته
+      // أجرة الرحلة من المحفظة: يدفعها الزبون من موبايله، أو يكتب رقمه السري على موبايل سائق رحلته. ser فارغ من الرصيد، و tk من التك
       function acc(n, t) { return n.keys().hasOnly(['card', 'ser', 'drv', 'dn', 'v', 'com', 'st', 'm', 'at', 'u']) && n.card == ''
-        && n.ser == '' && n.com == 0 && n.at == request.time && n.u == t.cust && t.status == 'done' && t.paid in ['no', 'claimed', 'cash']
+        && n.ser in ['', 'tk'] && n.com == 0 && n.at == request.time && n.u == t.cust && t.status == 'done' && t.paid in ['no', 'claimed', 'cash']
         && n.drv == t.offer && n.dn == t.drv.name && n.v is int && n.v > 0 && n.v == t.fare - t.get('disc', 0)
         && pinOk(n.u) && getAfter(usr(n.u)).data.get('mx', '') == id; }
       function due() { return get(trip()).data.fare - get(trip()).data.get('disc', 0); }
@@ -268,8 +290,8 @@ service cloud.firestore {
         && p.g == p.c && p.by == uid() && p.at > request.time - duration.value(3, 'm') && getAfter(tcp(n.card)).data.g == ''
         && getAfter(/databases/$(database)/documents/tcs/$(request.resource.data.card + '_' + string(day()))).data.lx == id
         && ((n.u == '' && getAfter(tcm(n.card)).data.lx == id && getAfter(tcm(n.card)).data.bal == get(tcm(n.card)).data.bal - n.v)
-          || (n.u != '' && c.d == true && getAfter(drvd(n.u)).data.get('mx', '') == id)
-          || (n.u != '' && c.d != true && getAfter(usr(n.u)).data.get('mx', '') == id))
+          || (n.u != '' && c.get('d', false) == true && getAfter(drvd(n.u)).data.get('mx', '') == id)
+          || (n.u != '' && c.get('d', false) != true && getAfter(usr(n.u)).data.get('mx', '') == id))
         && getAfter(drvd(uid())).data.get('tx', '') == id; }
       allow create: if now().m == 'c' && signed() && open() && now().keys().hasOnly(['card', 'ser', 'drv', 'dn', 'v', 'com', 'st', 'm', 'at', 'u'])
         && byCard(now(), get(trip()).data, get(tcd(now().card)).data, get(tcp(now().card)).data);
@@ -322,7 +344,7 @@ service cloud.firestore {
     }
 
     // رقم نسخة القواعد: التطبيق يقراه حتى يعرف إن القواعد الجديدة منشورة
-    match /rv/{id} { allow get: if signed() && id in ['85', '94', '110', '113', '114', '116', '117', '118', '121', '162', '164', '168', '169', '171', '175', '176']; }
+    match /rv/{id} { allow get: if signed() && id in ['85', '94', '110', '113', '114', '116', '117', '118', '121', '162', '164', '168', '169', '171', '175', '176', '177']; }
 
     // عداد البحث: محاولة وحدة لكل رقم، ٦٠ باليوم، وللوكيل ٤٠٠
     match /dq/{id} {
@@ -381,10 +403,23 @@ service cloud.firestore {
       function tx1() { return getAfter(tcx(request.resource.data.mx)).data; }
       function mvr() { return getAfter(mvp(request.resource.data.rx)).data; }
       function tcr1() { return getAfter(tcc(request.resource.data.rx)).data; }
-      function less(v) { return now().get('cb', 0) is int && now().get('cd', 0) is int && now().get('cb', 0) >= 0 && now().get('cd', 0) >= 0
-        && now().get('cb', 0) <= cb() && now().get('cd', 0) <= cd() && cb() + cd() - now().get('cb', 0) - now().get('cd', 0) == v; }
+      function less(v) { return lessX(now().get('cb', 0), now().get('cd', 0), cb(), cd(), v); }
+      function lessX(a, b, c, d, v) { return a is int && b is int && a >= 0 && b >= 0 && a <= c && b <= d && c + d - a - b == v; }
       allow update: if signed() && ch().hasOnly(['cb', 'cd', 'mx']) && now().mx is string && !exists(tcx(now().mx))
-        && tx1().u == id && (uid() == id || tx1().drv == uid()) && (tx1().card == '' || (tx1().m == 'c' && uid() != id)) && less(tx1().v);
+        && txP(tx1()) && less(tx1().v);
+      function txP(x) { return x.u == id && (uid() == id || x.drv == uid()) && ((x.card == '' && x.ser != 'tk') || (x.m == 'c' && uid() != id)); }
+      // أجرة من التك: تنحسب كاملة للزبون
+      allow update: if signed() && ch().hasOnly(['bal', 'mx']) && now().mx is string && !exists(tcx(now().mx))
+        && tx1().u == id && (uid() == id || tx1().drv == uid()) && tx1().card == '' && tx1().ser == 'tk'
+        && now().bal is int && now().bal >= 0 && now().bal == bal() - tx1().v;
+      // تحويل من كارته الدائم، والمستلم هو اللي يكتب العملية
+      allow update: if signed() && uid() != id && ch().hasOnly(['cb', 'cd', 'mx']) && now().mx is string && !exists(mvp(now().mx))
+        && ctP(mv1()) && less(mv1().v);
+      function ctP(m) { return m.k == 'ct' && m.fr == id && m.to == uid(); }
+      function rxIn(n, b) { return existsAfter(mvp(n.rx)) ? (!exists(mvp(n.rx)) && rxM(n, b, getAfter(mvp(n.rx)).data)) : (!exists(tcc(n.rx)) && rxC(n, b, getAfter(tcc(n.rx)).data)); }
+      function rxM(n, b, m) { return m.k == 'ct' && m.to == id && n.cb is int && n.cb == b + m.v && n.cb + cd() <= rt('cbM', 50000); }
+      function rxC(n, b, m) { return m.k == 'lk' && m.by == id && n.cb == b - m.v; }
+      allow update: if signed() && uid() == id && ch().hasOnly(['cb', 'rx']) && now().rx is string && resource.data.role == 'c' && rxIn(now(), cb());
       allow update: if uid() != id && ((hp('usr') && ch().hasOnly(['off', 'ver', 'verS']))
         || (hp('top') && ch().hasOnly(['cb', 'bal', 'log', 'tl']) && now().get('cb', 0) >= 0 && now().get('bal', 0) >= 0 && lgOk(now().tl, id)
           && ((getAfter(lgr(now().tl)).data.f == 'cb' && now().get('cb', 0) - cb() == getAfter(lgr(now().tl)).data.n
@@ -394,7 +429,11 @@ service cloud.firestore {
       allow update: if hp('ver') && uid() != id && ch().hasOnly(['ver', 'verS'])
         && now().get('ver', now().phone) == now().phone && now().get('verS', now().phone) == now().phone;
       function own(k, n, r) { return (
-        (k.hasOnly(['wallet'])
+        (k.hasOnly(['cb', 'cd', 'mx']) && n.mx is string && !exists(mvp(n.mx)) && existsAfter(mvp(n.mx))
+        && mv1().fr == id && mv1().k in ['cc', 'cd'] && r.role == 'c' && less(mv1().v))
+        || (k.hasOnly(['bal', 'mx']) && n.mx is string && !exists(mvp(n.mx)) && existsAfter(mvp(n.mx))
+        && mv1().fr == id && mv1().k == 'pp' && n.bal is int && n.bal >= 0 && n.bal == bal() - mv1().v)
+        || (k.hasOnly(['wallet'])
           && n.wallet is string && n.wallet.size() <= 120)
         || (k.hasOnly(['hp']) && n.hp in ['f', 'a', 'n'])
         || (k.hasOnly(['wu', 'wh']) && wuOk(n.get('wu', '')) && n.get('wh', 'n') in ['f', 'a', 'n'])
@@ -425,13 +464,7 @@ service cloud.firestore {
         && get(card()).data.st == 'new' && getAfter(card()).data.by == id && getAfter(card()).data.to == 'c'
         && n.cd == cd() + get(card()).data.v)
         // رصيد الكارت يندمج ويا الرصيد
-        || (k.hasOnly(['cb', 'cd']) && cd() > 0 && n.cd == 0 && n.cb == cb() + cd())
-        || (k.hasOnly(['cb', 'cd', 'mx']) && n.mx is string && !exists(mvp(n.mx)) && existsAfter(mvp(n.mx))
-        && mv1().fr == id && mv1().k in ['cc', 'cd'] && r.role == 'c' && less(mv1().v))
-        || (k.hasOnly(['bal', 'mx']) && n.mx is string && !exists(mvp(n.mx)) && existsAfter(mvp(n.mx))
-        && mv1().fr == id && mv1().k == 'pp' && n.bal is int && n.bal >= 0 && n.bal == bal() - mv1().v)
-        || (k.hasOnly(['cb', 'rx']) && n.rx is string && r.role == 'c'
-        && !exists(tcc(n.rx)) && tcr1().k == 'lk' && tcr1().by == id && n.cb == cb() - tcr1().v)); }
+        || (k.hasOnly(['cb', 'cd']) && cd() > 0 && n.cd == 0 && n.cb == cb() + cd())); }
       function oth(k, n, r) { return (
         // باقي كارت الزبون اللي كتبه السائق على الرحلة
         (k.hasOnly(['cd', 'gl']) && n.gl is string
@@ -485,6 +518,13 @@ service cloud.firestore {
         && now().payTo is string && now().payTo.size() <= 200
         && now().ok == 0 && now().claim == false && now().sub == timestamp.value(0) && myPhone(now().phone);
       allow update: if admin();
+      // تحويل من كارت مشوار الدائم: من رصيد صاحبه، لرصيد السائق اللي مسحه
+      function ctO(n, m) { return m.k == 'ct' && m.fr == id && m.to == uid() && n.cr is int && n.cr >= rt('crG', 0) && n.cr == resource.data.get('cr', 0) - m.v; }
+      function ctI(n, m) { return m.k == 'ct' && m.to == id && n.cr == resource.data.get('cr', 0) + m.v; }
+      allow update: if signed() && uid() != id && ch().hasOnly(['cr', 'mx']) && now().mx is string && !exists(mvp(now().mx)) && resource.data.ok == 1 && ow() == 0
+        && ctO(now(), getAfter(mvp(now().mx)).data);
+      allow update: if signed() && uid() == id && ch().hasOnly(['cr', 'tp']) && now().tp is string && !exists(mvp(now().tp)) && resource.data.ok == 1
+        && ctI(now(), getAfter(mvp(now().tp)).data);
       function own(k, n, r) { return (
         // نسبة الرحلة: تنخصم وية بدايتها، وترجع إذا الزبون گال مو بالسيارة
         (k.hasOnly(['cr', 'sx']) && n.sx is string && get(rs()).data.offer == id
@@ -514,6 +554,7 @@ service cloud.firestore {
         || (k.hasOnly(['claim', 'payTo', 'newPhoto', 'addr', 'carPic', 'fw', 'hp']) && extra() && n.get('hp', 'f') in ['f', 'a', 'n']
         && n.get('newPhoto', '') is string && n.get('newPhoto', '').size() <= 60000
         && (n.claim == true || !('claim' in k)) && n.payTo is string && n.payTo.size() <= 200)
+        || (k.hasOnly(['photo', 'newPhoto']) && r.fem == true && n.get('photo', '') == '' && n.get('newPhoto', '') == '')
         || (k.hasOnly(['cr', 'lt', 'nt']) && n.lt is string && n.get('nt', 0) in [nt(), nt() + 1]
         && get(ride()).data.offer == id && get(ride()).data.status == 'ride' && getAfter(ride()).data.status == 'done'
         && n.cr == r.get('cr', 0) - cut() + get(ride()).data.get('cp', 0) + get(ride()).data.get('disc', 0) + get(ride()).data.get('wl', 0) + getAfter(ride()).data.get('dp', 0))
@@ -832,8 +873,8 @@ service cloud.firestore {
         && (!('svc' in t || 'pi' in t) || parc(t.svc, t.pi)) && fpc(t, c); }
       function parc(k, p) { return k == 'p' && p.keys().hasOnly(['w', 'sn', 'sp', 'rn', 'rp', 'by']) && p.w.size() <= 160 && p.sn.size() <= 60
         && p.sp.size() <= 15 && p.rn.size() <= 60 && p.rp.size() <= 15 && p.by in ['s', 'r']; }
-      function dsc(t, m, u, v) { return !('disc' in t) || (t.disc is int && t.disc > 0 && t.disc <= t.fare
-        && (m == 0 || t.get('com', 0) == 0 || t.disc <= math.floor(t.fare * t.com * m / 10000))
+      // التك تدفع لحد الأجرة كاملة
+      function dsc(t, u, v) { return !('disc' in t) || (t.disc is int && t.disc > 0 && t.disc <= t.fare
         && t.comp == false && v.last == id && v.bal == u.bal - t.disc); }
       function wlt(t, u, v, c) { return t.wl is int && t.wl > 0 && t.wl == t.fare - t.get('disc', 0) && v.last == id
         && c is int && c >= 0 && c <= t.wl && v.get('cb', 0) == u.get('cb', 0) - t.wl + c && v.get('cd', 0) == u.get('cd', 0) - c; }
@@ -844,7 +885,7 @@ service cloud.firestore {
         && ((now().pay == 'm' && now().paid == 'no' && !('wl' in now())) || (now().pay == 'c' && now().paid == 'cash' && !('wl' in now()))
           || (now().pay == 'w' && now().paid == 'ok' && wlt(now(), get(mine()).data, getAfter(mine()).data, now().get('wc', 0))))
         && ('wl' in now() || !('wc' in now()))
-        && (!paidUp(now()) || (dsc(now(), rt('dsM', 100), get(mine()).data, getAfter(mine()).data) && open() && existsAfter(pin())));
+        && (!paidUp(now()) || (dsc(now(), get(mine()).data, getAfter(mine()).data) && open() && existsAfter(pin())));
 
       // رحلة الحجز المسبق: يفتحها السائق اللي قبل الحجز، بنفس معلوماته، مرة وحدة
       allow create: if now().status == 'acc' && signed() && !id.matches('m_.*') && now().offer == uid() && now().created == request.time && active()
