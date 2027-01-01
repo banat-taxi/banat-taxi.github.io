@@ -1,4 +1,4 @@
-/*v174*//* كارتات التعبئة: صفحة A4 بيها ١٠ كارتات. خفيفة الحبر، ومكان الشطب ثابت ٦٠×١٠ ملم */
+/*v175*//* كارتات التعبئة: صفحة A4 بيها ١٠ كارتات. خفيفة الحبر، ومكان الشطب ثابت ٦٠×١٠ ملم */
 const load=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>ok(null);i.src=src}),K=200/25.4,W=Math.round(210*K),H=Math.round(297*K),FC='Cairo, Tahoma, sans-serif',F='TKD, '+FC,ft=s=>/[A-Za-z]/.test(s)?FC:F,tkd=()=>Promise.all(['500','800'].map(w=>document.fonts.load(w+' 30px TKD','1'))),ar=n=>String(n).replace(/\B(?=(\d{3})+(?!\d))/g,'٬').replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]);
 /* دائرة نوع الكارت: دائم أو مؤقت */
 const badge=(x,s,X,Y,r,perm,z)=>{x.save();x.beginPath();x.arc(X,Y,r,0,7);x.fillStyle=perm?'#fff':'#ffc44d';x.fill();x.lineWidth=r*.11;x.strokeStyle=perm?'#0c6a5a':'#8a1538';x.stroke();x.font=`900 ${z}px ${F}`;x.textAlign='center';x.textBaseline='middle';x.direction='rtl';x.fillStyle=perm?'#0c6a5a':'#35071a';x.fillText(s,X,Y+r*.04);x.restore()};
@@ -45,7 +45,7 @@ export async function tcPdf(L,{url,tel,ig}){try{await tkd();await Promise.all(['
     ['١. افتح التطبيق، حسابي، «كارت مشوار دائم»','٢. امسح الباركود، أو اكتب رقم التسلسل','٣. اختار رقم سري للكارت، وصار باسمك','٤. من تدفع، السائق يمسحه وتكتب الرقم السري','٥. تنطيه لغيرك؟ حرره من التطبيق، وهو يثبته'].forEach((s,j)=>t(s,R,Y+13.6+j*5,3.2));
     t(k.ser,X+5,Y+36.4,2.6,600,'left',g,'ltr');
     x.strokeStyle='#d79a1e';x.lineWidth=.3*K;x.beginPath();x.moveTo((X+5)*K,(Y+39.6)*K);x.lineTo(R*K,(Y+39.6)*K);x.stroke();
-    if(tel){t('الدعم واتساب',R,Y+42.6,2.7,700,'right',g);t(tel,R,Y+46.4,3.9,800,'right',m,'ltr')}t('إنستغرام وفيسبوك',X+5,Y+42.6,2.7,700,'left',g);t(ig,X+5,Y+46.4,3.3,800,'left',m,'ltr');
+    if(tel){t('الدعم واتساب',R,Y+42.6,2.7,700,'right',g);t(tel,R,Y+46.4,tel[0]==='@'?Math.min(3.3,80/tel.length):3.9,800,'right',m,'ltr')}t('إنستغرام وفيسبوك',X+5,Y+42.6,2.7,700,'left',g);t(ig,X+5,Y+46.4,3.3,800,'left',m,'ltr');
     t(url.replace(/^https:\/\/|\/?#.*$/g,''),X+5,Y+50.6,2.6,600,'left',g,'ltr');t('ينشحن من الوكيل أو الإدارة',R,Y+50.6,2.5,600,'right',g)}
    x.restore()});
   out.push(new Uint8Array(await(await new Promise(r=>c.toBlob(r,'image/jpeg',.92))).arrayBuffer()))}

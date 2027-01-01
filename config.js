@@ -1,4 +1,4 @@
-/*v174*/// إعدادات مشروع Firebase الخاص بتكسي مشوار بنات (ليست سرية، الحماية في firestore.rules)
+/*v175*/// إعدادات مشروع Firebase الخاص بتكسي مشوار بنات (ليست سرية، الحماية في firestore.rules)
 export const firebaseConfig = {
   apiKey: "AIzaSyDEqKupNV-WHBSApeCVdF6ReO3uRApr00I",
   authDomain: "taxi-banat-najaf.firebaseapp.com",
