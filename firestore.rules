@@ -375,6 +375,14 @@ service cloud.firestore {
       allow list, write: if admin();
     }
 
+    // سجل الأخطاء: كل واحد يكتب أخطاءه، لحد ٦٠ باليوم، والإدارة بس تقراه وتمسحه
+    match /er/{id} {
+      allow read, delete: if admin();
+      function erS(v, n) { return v is string && v.size() <= n; }
+      allow create: if signed() && now().keys().hasOnly(['u', 'r', 't', 'w', 's', 'c', 'm', 'v', 'p', 'k', 'd', 'at']) && now().u == uid() && now().at == request.time
+        && now().d == day() && now().k is int && now().r in ['a', 'd', 'c'] && id.matches(uid() + '_' + string(day()) + '_[0-5][0-9]')
+        && erS(now().t, 20) && erS(now().w, 12) && erS(now().s, 60) && erS(now().c, 50) && erS(now().m, 140) && erS(now().v, 6) && erS(now().p, 30);
+    }
     match /config/{id} { allow get: if signed() || id == 'pub'; allow list: if signed(); allow write: if admin(); }
 
     match /banned/{id} {
@@ -481,6 +489,11 @@ service cloud.firestore {
         && !exists(mvp(n.rx)) && mvr().to == id && mvr().fr == uid() && mvr().k == 'pp' && n.bal == bal() + mvr().v)); }
       allow update: if signed() && uid() == id && own(ch(), now(), resource.data);
       allow update: if signed() && uid() != id && oth(ch(), now(), resource.data);
+      // الزبون نزل قبل الوجهة: فرق الأجرة المدفوعة يرجعله، وية تنزيل الأجرة بنفس اللحظة
+      function rft() { return /databases/$(database)/documents/trips/$(request.resource.data.rfx); }
+      function rfo(o, n) { return o.offer == uid() && o.cust == id && o.status == 'ride' && !('f0' in o) && 'f0' in n
+        && now().get('cb', 0) == cb() + o.get('wl', 0) - n.get('wl', 0) && now().get('bal', 0) == bal() + o.get('disc', 0) - n.get('disc', 0); }
+      allow update: if signed() && uid() != id && ch().hasOnly(['cb', 'bal', 'rfx']) && now().rfx is string && exists(rft()) && rfo(get(rft()).data, getAfter(rft()).data);
       allow delete: if admin() || (signed() && uid() == id && resource.data.role == 'c'
         && resource.data.get('off', false) != true && cb() == 0 && existsAfter(/databases/$(database)/documents/gone/$(request.auth.uid)))
         // السائق: يروح وياه ملف السائق، ورقمه يبقى حتى هدية التسجيل ما تنصرف مرتين
@@ -899,7 +912,7 @@ service cloud.firestore {
         && now().drv.name == me().name && now().drv.plate == me().plate
         && now().drv.fem == me().fem && (now().drv.phone == me().phone || (now().drv.phone == '' && (me().fem == true || cf().get('numD', '') == 'o')));
 
-      allow update: if admin() && ch().hasOnly(['paid', 'status', 'comp', 'msgs', 'cpb']);
+      allow update: if admin() && ch().hasOnly(['paid', 'status', 'comp', 'msgs', 'cpb', 'tb']);
       // الزبون. كل حالة تبدي بشرط رخيص، لأن المحرك يوقف بعد ألف خطوة
       function byC(o, n, k) { return (
         (o.status in ['search', 'rejected', 'none'] && k.hasOnly(['offer', 'tried', 'status', 'ns'])
@@ -914,6 +927,8 @@ service cloud.firestore {
                 && getAfter(rtd(o.offer)).data.s - get(rtd(o.offer)).data.s == (o.get('rc', false) == true ? n.rate - o.rate : n.rate)))
             && (o.get('rc', false) == false || n.get('rc', false) == true)
             && (n.paid == o.paid || (o.paid == 'no' && n.paid == 'claimed')))
+        // سلّمت الأجرة: مرة وحدة، وما تتراجع
+        || (o.status in ['done', 'closed'] && k.hasOnly(['cg']) && n.cg == true)
         // نفس الوجهة، بس النقطة بالضبط
         || (o.status in ['acc', 'here', 'ride'] && k.hasOnly(['to']) && n.to.n == o.to.n)
         // الزبون ما شاف السيارة
@@ -938,12 +953,21 @@ service cloud.firestore {
         && n.fare == o.fare + n.wx && n.xf == o.get('xf', 0) + n.wx
         && (late(o) <= 0 ? n.wx == 0 : (n.wx <= late(o) * rt('rtF', 500) && n.wx >= (late(o) - 1) * rt('rtF', 500))); }
       // تغيير الوجهة والانتظار بوحدهم، حتى ما نوصل حد الألف خطوة. الزبون يطلب، والسائق يوافق بنفس المكان والأجرة لو يرفض
-      function more(k) { return k.hasAny(['chq', 'ws', 'we']); }
+      function more(k) { return k.hasAny(['chq', 'ws', 'we', 'f0']); }
       function askC(o, n, k) { return k.hasOnly(['chq']) && (n.chq.st == 'ask'
           ? (o.status in ['acc', 'here', 'ride'] && n.chq.keys().hasOnly(['to', 'f', 'com', 'st', 'at']) && n.chq.at == request.time
             && n.chq.to.n is string && n.chq.to.n.size() <= 60 && n.chq.f is number && n.chq.f >= o.fare)
           : (n.chq.st == 'x' && o.chq.st == 'ask' && n.chq.diff(o.chq).affectedKeys().hasOnly(['st']))); }
-      function ansD(o, n, k) { return 'chq' in k ? (o.status in ['acc', 'here', 'ride'] && k.hasOnly(['chq', 'to', 'fare', 'xf', 'com']) && o.chq.st == 'ask'
+      // نزل قبل الوجهة: الأجرة تنزل، واللي دافعه الزبون زيادة يرجع لمحفظته بنفس اللحظة
+      function gmOk(n) { return n.get('gm', 0) is int && n.get('gm', 0) >= 0 && n.get('rm', 0) is int && n.get('rm', 0) >= 0 && n.get('rw', '') in ['', 'gps', 'early']; }
+      function early(o, n, k) { return o.status == 'ride' && !('f0' in o) && k.hasOnly(['fare', 'f0', 'gm', 'rm', 'rw', 'wl', 'wc', 'disc', 'rf', 'xf'])
+        && n.f0 == o.fare && n.fare is int && n.fare >= 250 && n.fare < o.fare && n.rw == 'early' && gmOk(n)
+        && prp(o, n, o.get('wl', 0) + o.get('disc', 0), n.get('wl', 0) + n.get('disc', 0)); }
+      function prp(o, n, a, b) { return n.get('wl', 0) >= 0 && n.get('wl', 0) <= o.get('wl', 0) && n.get('disc', 0) >= 0 && n.get('disc', 0) <= o.get('disc', 0)
+        && n.get('wc', 0) >= 0 && n.get('wc', 0) <= o.get('wc', 0) && n.get('xf', 0) >= 0 && n.get('xf', 0) <= o.get('xf', 0)
+        && (a <= n.fare ? (b == a && !('rf' in n)) : (b == n.fare && n.rf == a - b
+          && getAfter(/databases/$(database)/documents/users/$(o.cust)).data.get('rfx', '') == id)); }
+      function ansD(o, n, k) { return 'f0' in k ? early(o, n, k) : 'chq' in k ? (o.status in ['acc', 'here', 'ride'] && k.hasOnly(['chq', 'to', 'fare', 'xf', 'com']) && o.chq.st == 'ask'
           && n.chq.diff(o.chq).affectedKeys().hasOnly(['st']) && (n.chq.st == 'no' ? k.hasOnly(['chq'])
             : (n.chq.st == 'ok' && n.to == o.chq.to && n.fare == o.chq.f && n.fare >= o.fare && n.xf == n.fare - o.fare + o.get('xf', 0)
               && n.xf <= rt('xfM', 50000) && newTo(n, o.fare, cf()))))
@@ -976,7 +1000,7 @@ service cloud.firestore {
         // الزبون مو بالسيارة: ترجع النسبة لرصيد السائق مرة وحدة
         || (o.get('nb', false) == true && o.status in ['here', 'cancel', 'none'] && k.hasOnly(['cp']) && n.cp == 0
             && o.get('cp', 0) > 0 && getAfter(/databases/$(database)/documents/drivers/$(request.auth.uid)).data.get('sx', '') == id)
-        || (o.status == 'ride' && n.status == 'done' && k.hasOnly(['status', 'dp'])
+        || (o.status == 'ride' && n.status == 'done' && k.hasOnly(['status', 'dp', 'gm', 'rm', 'rw']) && gmOk(n)
             // نقاط السائق تسدد النسبة، بعد نقاط الزبون، وتنخصم من نقاطه بنفس اللحظة
             && (!('dp' in k) || (n.dp is int && n.dp > 0 && n.dp <= due(o)
               && getAfter(mine()).data.get('last', '') == id && getAfter(mine()).data.bal == get(mine()).data.bal - n.dp))
